@@ -18,3 +18,15 @@ Campos nuevos: OV `custbody_ar_modalidad_transp`, `custbody_ar_pago_efectivo`; o
 (1 Turno tentativo, 2 Petición a depósito; vacío = 2), `custbody_ar_fecha_turno`, `custbody_ar_hora_turno`, `custbody_ar_factor_seguro`, `custbody_ar_obs_logistica`.
 
 Build: `cd frontend && npm ci && npm run build`.
+
+## v4 (09/12/2026, ajustes de Logística)
+- Filtros en cada columna (fila debajo de los encabezados) en los 4 paneles.
+- Nuevas OV: columna "Nota de la OV (Ventas)" después de la próxima fecha de entrega.
+- Formulario de la OV: la fecha es la fecha tentativa del turno; se agrega la hora; la nota es la nota de logística;
+  factor de seguro (y costo); dirección del cliente editable; nota de la OV editable y destacada (se guarda en la OV);
+  pallets a despachar resaltados abajo.
+- Cada nota indica de dónde viene: "Nota de la OV (Ventas)" / "Nota de logística (orden de despacho)".
+- Turno asignado: columna Nota de la OV, orden y filtros; orden por defecto por fecha tentativa y, a igual fecha, hora más temprana.
+- Petición realizada a depósito: lápiz en la fecha para cambiar fecha y hora; abre una ventana que pide el motivo
+  (se puede cancelar) y el motivo queda en la nota de logística.
+- Pantallas de 13,6" (menos de 1536 px): letra 12 px y celdas más angostas; 15,3": como antes.

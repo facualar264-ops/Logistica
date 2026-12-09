@@ -66,12 +66,17 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
     }
   }
 
+  // Orden por fecha: a igual fecha, la hora más temprana primero; sin fecha al final.
+  const fechaHora = (d) => (d.fechaTurno ? `${d.fechaTurno} ${d.horaTurno || '99:99'}` : null)
+
   const columns = [
     {
       key: 'ovNumero',
       label: 'OV - Vendedor',
-      width: 'minmax(150px, 1.2fr)',
+      width: 'minmax(118px, 1fr)',
       sortable: true,
+      sortValue: (d) => Number(numeroOV(d)) || 0,
+      filterValue: (d) => `${numeroOV(d)} ${d.numero} ${d.vendedor}`,
       render: (d) => (
         <div className="flex flex-col leading-snug">
           <span>
@@ -83,18 +88,44 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
         </div>
       ),
     },
-    { key: 'fechaSolicitud', label: 'Fecha solicitud de envío', width: '104px', sortable: true, render: (d) => formatDate(d.fechaSolicitud) || vacio },
-    { key: 'cliente', label: 'Razón social', width: 'minmax(160px, 1.5fr)', sortable: true },
-    { key: 'posiciones', label: 'Posiciones', width: '84px', align: 'right', render: (d) => (d.posiciones == null ? vacio : formatNumber(d.posiciones)) },
-    { key: 'modalidad', label: 'Modalidad', width: 'minmax(110px, 1fr)', render: (d) => d.modalidad || vacio },
-    { key: 'transporteInicialNombre', label: 'Transporte inicial', width: 'minmax(110px, 1fr)', render: (d) => d.transporteInicialNombre || vacio },
-    { key: 'telefono', label: 'Teléfono', width: '120px', render: (d) => d.telefono || vacio },
-    { key: 'email', label: 'Correo', width: 'minmax(140px, 1fr)', render: (d) => (d.email ? <span className="break-all text-xs">{d.email}</span> : vacio) },
-    { key: 'pagoEfectivo', label: 'Pago efectivo', width: '70px', render: (d) => (d.pagoEfectivo ? 'Sí' : 'No') },
+    {
+      key: 'fechaSolicitud',
+      label: 'Fecha solicitud de envío',
+      width: '88px',
+      sortable: true,
+      filterValue: (d) => formatDate(d.fechaSolicitud),
+      render: (d) => formatDate(d.fechaSolicitud) || vacio,
+    },
+    {
+      key: 'obsOV',
+      label: 'Nota de la OV (Ventas)',
+      width: 'minmax(130px, 1.2fr)',
+      render: (d) => (d.obsOV ? <span className="line-clamp-3 whitespace-pre-line text-xs leading-snug" title={d.obsOV}>{d.obsOV}</span> : vacio),
+    },
+    { key: 'cliente', label: 'Razón social', width: 'minmax(130px, 1.2fr)', sortable: true },
+    { key: 'posiciones', label: 'Posiciones', width: '72px', align: 'right', sortable: true, render: (d) => (d.posiciones == null ? vacio : formatNumber(d.posiciones)) },
+    { key: 'modalidad', label: 'Modalidad', width: 'minmax(90px, 0.8fr)', sortable: true, render: (d) => d.modalidad || vacio },
+    { key: 'transporteInicialNombre', label: 'Transporte inicial', width: 'minmax(96px, 0.8fr)', sortable: true, render: (d) => d.transporteInicialNombre || vacio },
+    {
+      key: 'contacto',
+      label: 'Teléfono / Correo',
+      width: 'minmax(120px, 1fr)',
+      filterValue: (d) => `${d.telefono} ${d.email}`,
+      render: (d) => (
+        <div className="flex flex-col text-xs leading-snug">
+          <span>{d.telefono || '—'}</span>
+          <span className="break-all text-ns-muted-2">{d.email || '—'}</span>
+        </div>
+      ),
+    },
+    { key: 'pagoEfectivo', label: 'Pago efectivo', width: '62px', sortable: true, filterValue: (d) => (d.pagoEfectivo ? 'Sí' : 'No'), render: (d) => (d.pagoEfectivo ? 'Sí' : 'No') },
     {
       key: 'fechaTurno',
       label: 'Fecha tentativa',
-      width: '140px',
+      width: '128px',
+      sortable: true,
+      sortValue: fechaHora,
+      filterValue: (d) => formatDate(d.fechaTurno),
       render: (d) => (
         <Input type="date" aria-label="Fecha tentativa" className="w-full" value={valores(d).fechaTurno} onChange={(e) => setValor(d, 'fechaTurno', e.target.value)} />
       ),
@@ -102,7 +133,9 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
     {
       key: 'horaTurno',
       label: 'Hora',
-      width: '96px',
+      width: '88px',
+      sortable: true,
+      sortValue: (d) => d.horaTurno || null,
       render: (d) => (
         <Input type="time" aria-label="Hora" className="w-full" invalid={!horaValida(valores(d).horaTurno)} value={valores(d).horaTurno} onChange={(e) => setValor(d, 'horaTurno', e.target.value)} />
       ),
@@ -110,19 +143,33 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
     {
       key: 'factorSeguro',
       label: 'Factor de seguro',
-      width: '96px',
+      width: '80px',
+      filter: false,
       render: (d) => (
         <Input type="number" min="0" step="0.0001" aria-label="Factor de seguro" className="w-full" invalid={!factorValido(valores(d).factorSeguro)} value={valores(d).factorSeguro} onChange={(e) => setValor(d, 'factorSeguro', e.target.value)} />
       ),
     },
-    { key: 'valorDeclarado', label: 'Valor declarado', width: '120px', align: 'right', render: (d) => formatMoneda(d.valorDeclarado) ?? vacio },
-    { key: 'costoSeguro', label: 'Costo de seguro', width: '110px', align: 'right', render: (d) => formatMoneda(costoSeguro(d)) ?? vacio },
+    {
+      key: 'valorDeclarado',
+      label: 'Valor declarado / Costo seguro',
+      width: '116px',
+      align: 'right',
+      sortable: true,
+      filter: false,
+      render: (d) => (
+        <div className="flex flex-col text-xs leading-snug">
+          <span>{formatMoneda(d.valorDeclarado) ?? '—'}</span>
+          <span className="font-semibold text-ns-navy">{formatMoneda(costoSeguro(d)) ?? '—'}</span>
+        </div>
+      ),
+    },
     {
       key: 'acciones',
       label: '',
-      width: '200px',
+      width: '112px',
+      filter: false,
       render: (d) => (
-        <div className="flex gap-1.5">
+        <div className="flex flex-col gap-1">
           <Button disabled={Boolean(enviando[d.id])} onClick={() => guardar(d, false)}>
             {enviando[d.id] === 'guardar' && <Spinner size="sm" label="Guardando" />}
             Guardar
@@ -142,11 +189,13 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
       <DataList
         columns={columns}
         rows={despachos}
-        minWidth={2050}
+        minWidth={1340}
+        filters
+        defaultSort={{ key: 'fechaTurno', dir: 'asc' }}
         expandLabel="Ver detalle del turno"
         renderExpanded={(d) => (
           <div className="flex flex-col gap-3.5">
-            <Field label="Observaciones de logística">
+            <Field label="Nota de logística (se guarda en la orden de despacho)">
               <textarea
                 rows={2}
                 aria-label="Observaciones de logística"
@@ -156,7 +205,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
               />
             </Field>
             {d.obsOV && (
-              <p className="m-0 whitespace-pre-line text-xs"><span className="font-semibold text-ns-muted">Observaciones de OV:</span> {d.obsOV}</p>
+              <p className="m-0 whitespace-pre-line text-xs"><span className="font-semibold text-ns-muted">Nota de la OV (Ventas):</span> {d.obsOV}</p>
             )}
             <DetalleDespacho despacho={d} ubicaciones={ubicaciones} onGuardado={() => onCambio?.(`Despacho ${d.numero} guardado.`)} />
           </div>

@@ -6,6 +6,10 @@ import DateField from '../../components/ui/DateField'
 import TextField from '../../components/ui/TextField'
 import SelectField from '../../components/ui/SelectField'
 import { textareaClass } from '../../components/ui/styles'
+import { costoSeguro } from './ordenDespacho'
+
+const moneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 })
+const formatoCosto = (n) => (n == null ? '—' : moneda.format(n))
 
 /*
  * Secciones del formulario de orden de despacho.
@@ -13,14 +17,21 @@ import { textareaClass } from '../../components/ui/styles'
  * (solo lectura hasta "Editar", compactas y cerradas).
  */
 
-/** responsable: nombre a mostrar (siempre solo lectura; lo pone el servidor con el usuario actual). */
-export function InfoGeneralSection({ form, onFieldChange, ubicaciones = [], responsable = '', readOnly = false, compact = false, defaultOpen = true }) {
+/**
+ * responsable: nombre a mostrar (siempre solo lectura; lo pone el servidor con el usuario actual).
+ * turno (v3, al crear desde Nuevas OV): la fecha es la fecha tentativa del turno y se agrega la hora.
+ * La nota es siempre la nota de logística (se guarda en la orden de despacho).
+ */
+export function InfoGeneralSection({ form, onFieldChange, ubicaciones = [], responsable = '', readOnly = false, compact = false, defaultOpen = true, turno = false }) {
   const set = (campo) => (valor) => onFieldChange(campo, valor)
+  const horaMal = turno && Boolean(form.horaTurno) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(form.horaTurno)
   return (
     <Section title="Información general" headingLevel={3} compact={compact} defaultOpen={defaultOpen}>
-      <FieldGrid cols={4}>
-        <DateField label="Fecha" required={!readOnly} readOnly={readOnly} value={form.fecha} onChange={set('fecha')} />
-        <TextField label="Nota" readOnly={readOnly} value={form.nota} onChange={set('nota')} />
+      <FieldGrid cols={turno ? 5 : 4}>
+        <DateField label={turno ? 'Fecha tentativa del turno' : 'Fecha'} required={!readOnly} readOnly={readOnly} value={form.fecha} onChange={set('fecha')} />
+        {turno && (
+          <TextField label="Hora del turno" type="time" readOnly={readOnly} invalid={horaMal} value={form.horaTurno} onChange={set('horaTurno')} />
+        )}
         <SelectField
           label="Ubicación"
           required={!readOnly}
@@ -33,6 +44,15 @@ export function InfoGeneralSection({ form, onFieldChange, ubicaciones = [], resp
         {/* El responsable nunca se edita: siempre como texto. */}
         <TextField label="Responsable despacho" readOnly value={responsable ?? ''} />
       </FieldGrid>
+      <div className="mt-3">
+        <Field label="Nota de logística (se guarda en la orden de despacho)">
+          {readOnly ? (
+            <p className="m-0 min-h-5 whitespace-pre-line text-[13px]">{form.nota || <span className="text-ns-placeholder">—</span>}</p>
+          ) : (
+            <textarea rows={2} aria-label="Nota de logística" value={form.nota} onChange={(e) => set('nota')(e.target.value)} className={`${textareaClass()} w-full`} />
+          )}
+        </Field>
+      </div>
     </Section>
   )
 }
@@ -60,6 +80,8 @@ export function DatosTransporteSection({
   valorDeclaradoSoloLectura = false,
   direcciones,
   direccionesTransporteEditables = false,
+  direccionClienteEditable = false,
+  mostrarSeguro = false,
   compact = false,
   defaultOpen = true,
 }) {
@@ -145,14 +167,24 @@ export function DatosTransporteSection({
                   value={form.direccionId}
                   onChange={elegirDireccion}
                 />
-                {cajaDireccion(form.direccion, 'Dirección cliente')}
+                {direccionClienteEditable ? (
+                  <textarea
+                    rows={4}
+                    aria-label="Dirección cliente"
+                    value={form.direccion ?? ''}
+                    onChange={(e) => onFieldChange('direccion', e.target.value)}
+                    className={`${textareaClass()} w-full resize-none`}
+                  />
+                ) : (
+                  cajaDireccion(form.direccion, 'Dirección cliente')
+                )}
               </>
             ) : (
               <Field label="Cliente">{cajaDireccion(form.direccion, 'Dirección cliente')}</Field>
             )}
           </div>
         </FieldGrid>
-        <FieldGrid cols={2}>
+        <FieldGrid cols={mostrarSeguro ? 4 : 2}>
           <TextField
             label="Valor declarado"
             type="number"
@@ -171,6 +203,21 @@ export function DatosTransporteSection({
             value={form.fleteXPosicion}
             onChange={set('fleteXPosicion')}
           />
+          {mostrarSeguro && (
+            <>
+              {/* v3: factor de seguro de la orden de despacho; costo = valor declarado × factor. */}
+              <TextField
+                label="Factor de seguro"
+                type="number"
+                min="0"
+                step="0.0001"
+                readOnly={readOnly}
+                value={form.factorSeguro}
+                onChange={set('factorSeguro')}
+              />
+              <TextField label="Costo de seguro" readOnly value={formatoCosto(costoSeguro(form.valorDeclarado, form.factorSeguro))} />
+            </>
+          )}
         </FieldGrid>
       </div>
     </Section>

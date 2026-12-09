@@ -23,13 +23,15 @@ export default function OrdenesVentaList({ ordenes, estadosComerciales = [], onG
       key: 'link',
       label: 'Link',
       width: '56px',
+      filter: false,
       render: (o) => <TextLink href={urlTransaccion(o.id)} target="_blank" rel="noreferrer">Ver</TextLink>,
     },
-    { key: 'numero', label: 'Número', width: '84px', sortable: true },
+    { key: 'numero', label: 'Número', width: '72px', sortable: true, sortValue: (o) => Number(o.numero) || 0 },
     {
       key: 'estadoComercial',
       label: 'Estado comercial',
-      width: '170px',
+      width: 'minmax(120px, 0.9fr)',
+      filterValue: (o) => estadosComerciales.find((s) => s.value === String(o.estadoComercial))?.label ?? '',
       render: (o) => {
         if (o.estadoComercial == null || o.estadoComercial === '') return vacio
         const id = String(o.estadoComercial)
@@ -37,25 +39,32 @@ export default function OrdenesVentaList({ ordenes, estadosComerciales = [], onG
         return <Badge variant={VARIANTE_ESTADO_COMERCIAL[id]}>{label}</Badge>
       },
     },
-    { key: 'vendedor', label: 'Vendedor', width: 'minmax(120px, 1fr)', sortable: true },
-    { key: 'cliente', label: 'Cliente', width: 'minmax(170px, 1.6fr)', sortable: true },
-    { key: 'fecha', label: 'Próxima fecha de entrega', width: '110px', sortable: true, render: (o) => formatDate(o.fecha) || vacio },
-    { key: 'transporteInicial', label: 'Transportista inicial', width: 'minmax(120px, 1fr)', sortable: true, render: (o) => o.transporteInicial || vacio },
-    { key: 'transporteFinal', label: 'Transportista final', width: 'minmax(120px, 1fr)', sortable: true, render: (o) => o.transporteFinal || vacio },
+    { key: 'vendedor', label: 'Vendedor', width: 'minmax(100px, 0.9fr)', sortable: true },
+    { key: 'cliente', label: 'Cliente', width: 'minmax(140px, 1.3fr)', sortable: true },
+    { key: 'fecha', label: 'Próxima fecha de entrega', width: '92px', sortable: true, filterValue: (o) => formatDate(o.fecha), render: (o) => formatDate(o.fecha) || vacio },
+    {
+      key: 'notaOV',
+      label: 'Nota de la OV (Ventas)',
+      width: 'minmax(140px, 1.4fr)',
+      render: (o) => (o.notaOV ? <span className="line-clamp-3 whitespace-pre-line text-xs leading-snug" title={o.notaOV}>{o.notaOV}</span> : vacio),
+    },
+    { key: 'transporteInicial', label: 'Transportista inicial', width: 'minmax(100px, 0.9fr)', sortable: true, render: (o) => o.transporteInicial || vacio },
+    { key: 'transporteFinal', label: 'Transportista final', width: 'minmax(100px, 0.9fr)', sortable: true, render: (o) => o.transporteFinal || vacio },
     {
       key: 'direccionEntrega',
       label: 'Dirección de entrega',
-      width: 'minmax(220px, 2fr)',
+      width: 'minmax(170px, 1.6fr)',
       render: (o) => (o.direccionEntrega ? <span className="text-xs leading-snug" title={o.direccionEntrega}>{unaLinea(o.direccionEntrega)}</span> : vacio),
     },
-    { key: 'telefono', label: 'Teléfono cliente', width: '130px', render: (o) => o.telefono || vacio },
+    { key: 'telefono', label: 'Teléfono cliente', width: '108px', render: (o) => (o.telefono ? <span className="text-xs">{o.telefono}</span> : vacio) },
   ]
 
   return (
     <DataList
       columns={columns}
       rows={ordenes}
-      minWidth={1560}
+      minWidth={1300}
+      filters
       renderExpanded={(o) => <DetalleOV orden={o} onGenerarOrden={onGenerarOrden} />}
       expandLabel="Ver detalle de la OV"
       emptyText="No hay órdenes de venta nuevas para despachar"

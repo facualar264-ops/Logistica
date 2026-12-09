@@ -46,17 +46,33 @@ export function valorDeclaradoInvalido(raw) {
  * Total, errores y si se puede confirmar (Generar / Guardar).
  * El responsable no se valida: lo pone el servidor con el usuario actual.
  */
+/** Hora del turno: vacía o HH:MM. */
+export const horaInvalida = (raw) => !esVacio(raw) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(raw)
+
+/** Costo del seguro = valor declarado × factor (null si falta alguno). */
+export function costoSeguro(valorDeclarado, factor) {
+  if (esVacio(valorDeclarado) || esVacio(factor)) return null
+  const v = Number(valorDeclarado)
+  const f = Number(factor)
+  return Number.isFinite(v) && Number.isFinite(f) ? v * f : null
+}
+
 export function resumenOrden(form, articulos, cantidades) {
   const total = totalADespachar(articulos, cantidades)
   const hayErrores = articulos.some((a) => cantidadInvalida(a, cantidades[a.id])) || valorDeclaradoInvalido(form.valorDeclarado)
-    || valorDeclaradoInvalido(form.fleteXPosicion)
+    || valorDeclaradoInvalido(form.fleteXPosicion) || valorDeclaradoInvalido(form.factorSeguro) || horaInvalida(form.horaTurno)
   const valido = Boolean(form.fecha && form.ubicacion) && total > 0 && !hayErrores
   return { total, hayErrores, valido }
 }
 
-/** Body para postGenerarOrden / postGuardarDespacho: campos del formulario + artículos con cantidad > 0. */
-export function payloadOrden(form, articulos, cantidades) {
+/**
+ * Body para postGenerarOrden / postGuardarDespacho: campos del formulario + artículos con cantidad > 0.
+ * turno (v3, al crear desde Nuevas OV): agrega hora del turno, factor de seguro y la nota de la OV (editable).
+ * La fecha del formulario es la fecha tentativa del turno.
+ */
+export function payloadOrden(form, articulos, cantidades, { turno = false } = {}) {
   return {
+    ...(turno ? { horaTurno: form.horaTurno, factorSeguro: form.factorSeguro, notaOV: form.notaOV } : {}),
     fecha: form.fecha,
     nota: form.nota,
     ubicacion: form.ubicacion,
@@ -81,7 +97,7 @@ export function hoyISO() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
-const CAMPOS = ['fecha', 'nota', 'ubicacion', 'transporteInicial', 'transporteFinal', 'valorDeclarado', 'fleteXPosicion', 'direccionId', 'direccion', 'depositoIntermedio', 'direccionTransporteInicial', 'direccionTransporteFinal']
+const CAMPOS = ['fecha', 'nota', 'ubicacion', 'transporteInicial', 'transporteFinal', 'valorDeclarado', 'fleteXPosicion', 'direccionId', 'direccion', 'depositoIntermedio', 'direccionTransporteInicial', 'direccionTransporteFinal', 'horaTurno', 'factorSeguro', 'notaOV']
 
 /**
  * Formulario vacío (fecha = hoy) pisado con los valores que vengan. Todo queda como texto (los ids de los selects
@@ -101,6 +117,9 @@ export function formInicial(valores = {}) {
     depositoIntermedio: '', // 'inicial' | 'final' | '': transportista usado como depósito intermedio
     direccionTransporteInicial: '',
     direccionTransporteFinal: '',
+    horaTurno: '',
+    factorSeguro: '',
+    notaOV: '',
   }
   for (const campo of CAMPOS) {
     if (valores[campo] != null) form[campo] = String(valores[campo])
@@ -122,7 +141,7 @@ export function formDesdeDespacho(despacho) {
       : deposito === direccionDe(despacho.transporteFinal) ? 'final'
       : '',
     fecha: despacho.fecha,
-    nota: despacho.nota ?? '',
+    nota: despacho.obsLogistica || despacho.nota || '', // nota de logística (v3)
     ubicacion: despacho.ubicacionId != null ? String(despacho.ubicacionId) : '',
     transporteInicial: despacho.transporteInicial ?? '',
     transporteFinal: despacho.transporteFinal ?? '',

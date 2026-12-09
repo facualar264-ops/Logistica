@@ -75,8 +75,9 @@ export default function App() {
   }
 
   return (
-    <div className=" bg-white font-ns text-[13px] text-ns-text">
-      <main className="box-border flex flex-col gap-4 px-4 pt-2 pb-6">
+    <div className=" bg-white font-ns text-[12px] text-ns-text 2xl:text-[13px]">
+      {/* v3: pantallas de 13,6" (menos de 1536 px de ancho) usan letra y márgenes más chicos; 15,3" las de siempre. */}
+      <main className="box-border flex flex-col gap-3 px-2 pt-2 pb-6 2xl:gap-4 2xl:px-4">
         <h1 className="m-0 border-b border-ns-border-strong pb-2 text-[20px] font-bold text-ns-navy">Panel de logística <span className="text-[13px] font-semibold text-ns-warning">(TEST)</span></h1>
         {aviso && <Alert variant="success" onClose={() => setAviso(null)}>{aviso}</Alert>}
         {opciones.error && (
@@ -129,6 +130,7 @@ export default function App() {
                   ubicaciones={ubicaciones}
                   onGuardado={despachoGuardado}
                   despachados={tab === 'despachado'}
+                  onCambio={turnoCambiado}
                 />
               )}
             </AsyncContent>

@@ -24,11 +24,18 @@
  *    cambian en el formulario se actualizan también en la OV.
  *  - Turnos: fecha, hora, factor de seguro y observaciones de logística (postGuardarTurno), con "Enviar a depósito".
  *  - getDespachos trae los datos de las columnas de Turno asignado / Petición a depósito / Despachados.
+ *
+ * v4 (09/12/2026, ajustes de Logística):
+ *  - Nuevas OV trae la nota de la OV (memo). Al crear la orden: la fecha del formulario es la fecha tentativa del turno,
+ *    se guardan hora y factor de seguro, la nota del formulario es la nota de logística y la nota de la OV editada
+ *    se guarda en la OV.
+ *  - postGuardarTurno solo cambia lo que viene; con "motivo" (cambio de turno en Petición a depósito) agrega una línea
+ *    con el cambio y el motivo a la nota de logística.
  */
 
 define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui/serverWidget',
-    '/SuiteScripts/07_recalcularOVLib'],
-    (query, search, record, runtime, file, url, serverWidget, recalcularLib) => {
+    '/SuiteScripts/07_recalcularOVLib', 'N/format'],
+    (query, search, record, runtime, file, url, serverWidget, recalcularLib, format) => {
 
     /** Ruta del build de React (un único index.html) en el File Cabinet. */
     const RUTA_APP = 'SuiteScripts/Suitelet logistica/index_test.html' // v3: front de prueba aparte (el de producción no se toca)
@@ -150,7 +157,8 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
                 BUILTIN.DF(so.custbody32)           AS transporte_inicial,
                 BUILTIN.DF(so.custbody31)           AS transporte_final,
                 sa.addrtext                         AS direccion_entrega,
-                cli.phone                           AS telefono
+                cli.phone                           AS telefono,
+                so.memo                             AS nota_ov
             FROM salesorder so
             INNER JOIN ${PENDIENTES_OV} ON fx.ov = so.id
             LEFT JOIN customer cli ON cli.id = so.entity
@@ -177,7 +185,8 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
                 BUILTIN.DF(so.custbody32)           AS transporte_inicial,
                 BUILTIN.DF(so.custbody31)           AS transporte_final,
                 sa.addrtext                         AS direccion_entrega,
-                cli.phone                           AS telefono
+                cli.phone                           AS telefono,
+                so.memo                             AS nota_ov
             FROM salesorder so
             INNER JOIN ${PENDIENTES_OV} ON fx.ov = so.id
             LEFT JOIN customer cli ON cli.id = so.entity
@@ -501,6 +510,16 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
 
         sqlTranid: `SELECT tranid FROM transaction WHERE id = ?`,
 
+        /** Turno actual de la orden de despacho ? (para validar "enviar" y armar la línea del cambio de turno). */
+        sqlTurnoDespacho: `
+            SELECT
+                TO_CHAR(custbody_ar_fecha_turno, 'YYYY-MM-DD') AS fecha_turno,
+                custbody_ar_hora_turno                         AS hora_turno,
+                custbody_ar_obs_logistica                      AS obs_logistica
+            FROM transaction
+            WHERE id = ?
+        `,
+
         sqlComercialStatus: `SELECT recordid, name FROM CUSTOMLIST_RA_ESTADO_COMERCIAL_OV ORDER BY recordid ASC`,
     }
 
@@ -752,6 +771,13 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
         paso('cabecera (memo y transportes)', () =>
             setCabecera(od, { ...body, valorDeclarado: ov.valor_declarado }))
 
+        // v4: la fecha del formulario es la fecha tentativa del turno; hora y factor de seguro opcionales.
+        paso('turno (fecha, hora y factor de seguro)', () => {
+            od.setValue({ fieldId: 'custbody_ar_fecha_turno', value: fecha })
+            if ('horaTurno' in body) od.setValue({ fieldId: 'custbody_ar_hora_turno', value: horaTurno(body.horaTurno) })
+            if ('factorSeguro' in body) od.setValue({ fieldId: 'custbody_ar_factor_seguro', value: valorDeclarado(body.factorSeguro, 'Factor de seguro') })
+        })
+
         const despachoId = paso('guardar orden de despacho', () =>
             od.save({ enableSourcing: true, ignoreMandatoryFields: false }))
         log.audit({ title: `Orden de despacho ${despachoId} creada`, details: { ovId, cantidades } })
@@ -775,7 +801,7 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
             actualizarTransportesOV(ovId, ov, body)
         } catch (e) {
             log.error({ title: `No se pudieron actualizar los transportes de la OV ${ovId}`, details: detalleError(e) })
-            avisoOV = `La orden se creó, pero no se pudieron actualizar los transportes en la OV: ${e.message}`
+            avisoOV = `La orden se creó, pero no se pudieron actualizar los transportes o la nota en la OV: ${e.message}`
         }
 
         const [fila] = ejecutar(sqlQuerys.sqlTranid, [despachoId])
@@ -789,6 +815,7 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
     function actualizarTransportesOV(ovId, ov, body) {
         // Solo con el front v3 (manda las direcciones de los transportes); otro front no toca la OV.
         if (!('direccionTransporteInicial' in body) || !('direccionTransporteFinal' in body)) return
+        const notaNueva = 'notaOV' in body && texto(body.notaOV) !== texto(ov.nota_ov) ? { memo: texto(body.notaOV) } : {}
         const nuevos = {
             custbody32: idOpcional(body.transporteInicial, 'transporteInicial'),
             custbody31: idOpcional(body.transporteFinal, 'transporteFinal'),
@@ -812,6 +839,7 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
         if ('custbody_ar_dep_intermedio' in values || values.custbody33 !== undefined || values.custbody34 !== undefined) {
             values.custbody_ar_dir_dep_intermedio = depDir
         }
+        Object.assign(values, notaNueva) // v4: nota de la OV editada en el formulario
         if (!Object.keys(values).length) return
         paso(`actualizar transportes de la OV ${ovId}`, () => record.submitFields({
             type: record.Type.SALES_ORDER,
@@ -829,17 +857,38 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
      */
     function postGuardarTurno(body) {
         const despachoId = requerirId(body.despachoId, 'despachoId')
-        const hora = texto(body.horaTurno).trim()
-        if (hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) throw new Error(`Hora inválida: ${hora} (usar HH:MM)`)
-        const fecha = body.fechaTurno ? parsearFecha(body.fechaTurno) : ''
-        if (body.enviar && (!fecha || !hora)) throw new Error('Para enviar a depósito cargá la fecha y la hora del turno')
-        const values = {
-            custbody_ar_fecha_turno: fecha,
-            custbody_ar_hora_turno: hora,
-            custbody_ar_factor_seguro: valorDeclarado(body.factorSeguro, 'Factor de seguro'),
-            custbody_ar_obs_logistica: texto(body.obsLogistica),
+        const values = {}
+        if ('horaTurno' in body) values.custbody_ar_hora_turno = horaTurno(body.horaTurno)
+        if ('fechaTurno' in body) values.custbody_ar_fecha_turno = body.fechaTurno ? parsearFecha(body.fechaTurno) : ''
+        if ('factorSeguro' in body) values.custbody_ar_factor_seguro = valorDeclarado(body.factorSeguro, 'Factor de seguro')
+        if ('obsLogistica' in body) values.custbody_ar_obs_logistica = texto(body.obsLogistica)
+
+        const [actual = {}] = ejecutar(sqlQuerys.sqlTurnoDespacho, [despachoId])
+        if (body.enviar) {
+            const fecha = 'fechaTurno' in body ? body.fechaTurno : actual.fecha_turno
+            const hora = 'horaTurno' in body ? values.custbody_ar_hora_turno : actual.hora_turno
+            if (!fecha || !hora) throw new Error('Para enviar a depósito cargá la fecha y la hora del turno')
+            values.custbody_ar_estado_logistica = ESTADO_LOGISTICA.DEPOSITO
         }
-        if (body.enviar) values.custbody_ar_estado_logistica = ESTADO_LOGISTICA.DEPOSITO
+        // v4: cambio de turno en "Petición realizada a depósito": motivo obligatorio, queda en la nota de logística.
+        if ('motivo' in body) {
+            const motivo = texto(body.motivo).trim()
+            if (motivo.length < 5) throw new Error('Contá el motivo del cambio de turno')
+            if (!body.fechaTurno || !values.custbody_ar_hora_turno) throw new Error('Cargá la nueva fecha y hora del turno')
+            // Fecha y hora en la zona horaria del usuario (el servidor de NetSuite no está en Argentina).
+            const ahora = format.format({ value: new Date(), type: format.Type.DATETIME })
+            const fmt = (iso) => (iso ? iso.split('-').reverse().join('/') : 'sin fecha')
+            const linea = `[${ahora} `
+                + `${runtime.getCurrentUser().name}] Turno cambiado de ${fmt(actual.fecha_turno)} ${actual.hora_turno || ''} `
+                + `a ${fmt(body.fechaTurno)} ${values.custbody_ar_hora_turno}. Motivo: ${motivo}`
+            values.custbody_ar_obs_logistica = [texto(actual.obs_logistica).trim(), linea].filter(Boolean).join('\n')
+        }
+        // La nota de logística también va a la nota de la orden (la que ve Depósito).
+        if ('custbody_ar_obs_logistica' in values) {
+            values.memo = values.custbody_ar_obs_logistica.slice(0, 999) // memo admite hasta 999 caracteres
+            values.custbodynota_despacho = values.custbody_ar_obs_logistica
+        }
+        if (!Object.keys(values).length) return { id: despachoId, enviado: false }
         paso(`guardar turno del despacho ${despachoId}`, () => record.submitFields({
             type: TIPO_ORDEN_DESPACHO,
             id: despachoId,
@@ -1037,11 +1086,19 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
         rec.setValue({ fieldId: 'custbody_deposito_traspaso', value: texto(direccionForm || deposito.description) })
         rec.setValue({ fieldId: 'memo', value: texto(body.nota) })
         rec.setValue({ fieldId: 'custbodynota_despacho', value: texto(body.nota) })
+        rec.setValue({ fieldId: 'custbody_ar_obs_logistica', value: texto(body.nota) }) // v4: la nota del formulario es la nota de logística
         rec.setValue({ fieldId: 'custbody_direccion_despacho', value: texto(body.direccion) })
         rec.setValue({ fieldId: 'custbody_trans_inicial_despacho', value: idOpcional(body.transporteInicial, 'transporteInicial') })
         rec.setValue({ fieldId: 'custbody_trasn_final_despacho', value: idOpcional(body.transporteFinal, 'transporteFinal') })
         rec.setValue({ fieldId: 'custbody_valor_declarado_transporte', value: valorDeclarado(body.valorDeclarado) })
         rec.setValue({ fieldId: 'custbody_flete_x_posicin', value: valorDeclarado(body.fleteXPosicion, 'Flete por posición') })
+    }
+
+    /** Hora del turno: '' o HH:MM. */
+    function horaTurno(valor) {
+        const hora = texto(valor).trim()
+        if (hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) throw new Error(`Hora inválida: ${hora} (usar HH:MM)`)
+        return hora
     }
 
     /** Id de un campo de lista opcional: vacío → '' (limpia el campo). */
@@ -1282,6 +1339,7 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
                     transporteFinal: f.transporte_final || '',
                     direccionEntrega: f.direccion_entrega || '',
                     telefono: f.telefono || '',
+                    notaOV: f.nota_ov || '',
                 }
             }
         })

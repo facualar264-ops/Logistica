@@ -1,5 +1,4 @@
 import Button from '../../components/ui/Button'
-import Badge from '../../components/ui/Badge'
 import Field from '../../components/ui/Field'
 import AsyncContent from '../../components/ui/AsyncContent'
 import ArticulosOVTable from './ArticulosOVTable'
@@ -41,7 +40,7 @@ export default function DetalleOV({ orden, onGenerarOrden }) {
           </div>
           {detalle.data?.cliente?.notaOV && (
             <p className="m-0 whitespace-pre-line text-xs text-ns-text">
-              <span className="font-semibold text-ns-muted">Nota OV:</span> {detalle.data.cliente.notaOV}
+              <span className="font-semibold text-ns-muted">Nota de la OV (Ventas):</span> {detalle.data.cliente.notaOV}
             </p>
           )}
         </div>

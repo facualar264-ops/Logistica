@@ -11,6 +11,15 @@ function compare(a, b) {
   return String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' })
 }
 
+/** Texto para filtrar una celda: filterValue(row), o el valor de la columna si es texto/número. */
+function textoFiltro(c, row) {
+  const v = c.filterValue ? c.filterValue(row) : row[c.key]
+  return v == null ? '' : String(v)
+}
+
+/** Sin tildes ni mayúsculas, para comparar filtros. */
+const normalizar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
 /**
  * Lista por columnas estilo NetSuite.
  * columns: [{ key, label, width?, align?: 'left'|'right', render?: (row) => node, className?: (row) => string,
@@ -21,6 +30,8 @@ function compare(a, b) {
  * dense:    filas más bajas (tablas anidadas)
  * bordered: recuadro con borde y fondo blanco (tablas dentro de un detalle)
  * headerClassName: fondo y color de texto del encabezado (por defecto el gris de NetSuite)
+ * filters:  fila de filtros debajo del encabezado (v3). Cada columna filtra por "contiene" sobre filterValue(row)
+ *           o row[key]; filter: false la deja sin filtro (link, botones, campos editables).
  */
 export default function DataList({
   columns,
@@ -35,28 +46,38 @@ export default function DataList({
   expandLabel = 'Ver detalle',
   defaultSort = null,
   headerClassName = 'bg-ns-header text-ns-muted',
+  filters = false,
 }) {
   const [expandedId, setExpandedId] = useState(defaultExpandedId)
   const [sort, setSort] = useState(defaultSort)
+  const [filtros, setFiltros] = useState({})
+  const activos = Object.entries(filtros).filter(([, v]) => v.trim())
+  const filtradas = activos.length
+    ? rows.filter((row) => activos.every(([key, v]) => {
+        const c = columns.find((col) => col.key === key)
+        return !c || normalizar(textoFiltro(c, row)).includes(normalizar(v.trim()))
+      }))
+    : rows
 
   const toggleSort = (key) =>
     setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
 
   const sortCol = sort && columns.find((c) => c.key === sort.key)
   const sortedRows = sortCol
-    ? [...rows].sort((a, b) => {
+    ? [...filtradas].sort((a, b) => {
         const get = sortCol.sortValue ?? ((r) => r[sortCol.key])
         return (sort.dir === 'desc' ? -1 : 1) * compare(get(a), get(b))
       })
-    : rows
+    : filtradas
 
   const expandable = typeof renderExpanded === 'function'
   const gridStyle = {
     gridTemplateColumns: [...columns.map((c) => c.width ?? '1fr'), ...(expandable ? ['48px'] : [])].join(' '),
   }
   const align = (c) => (c.align === 'right' ? 'text-right' : '')
-  const headPadding = dense ? 'px-3 py-[7px]' : 'px-3 py-2'
-  const cellPadding = dense ? 'px-3 py-[7px]' : 'px-3 py-[9px]'
+  // Pantallas de 13,6" (menos de 1536 px): celdas más angostas; 15,3" en adelante: las de siempre.
+  const headPadding = dense ? 'px-2 py-[6px] 2xl:px-3 2xl:py-[7px]' : 'px-2 py-1.5 2xl:px-3 2xl:py-2'
+  const cellPadding = dense ? 'px-2 py-[6px] 2xl:px-3 2xl:py-[7px]' : 'px-2 py-[7px] 2xl:px-3 2xl:py-[9px]'
 
   return (
     <div className={`overflow-x-auto ${bordered ? 'rounded-[3px] border border-ns-border bg-white' : ''}`}>
@@ -85,7 +106,35 @@ export default function DataList({
           {expandable && <div className={headPadding} />}
         </div>
 
-        {rows.length === 0 && <div className="p-6 text-center text-ns-muted-2">{emptyText}</div>}
+        {filters && (
+          <div className="grid items-center border-b border-ns-border bg-ns-detail" style={gridStyle}>
+            {columns.map((c) => (
+              <div key={c.key} className="px-1.5 py-1">
+                {c.filter !== false && (
+                  <input
+                    type="search"
+                    aria-label={`Filtrar ${c.label}`}
+                    placeholder="Filtrar"
+                    value={filtros[c.key] ?? ''}
+                    onChange={(e) => setFiltros((f) => ({ ...f, [c.key]: e.target.value }))}
+                    className="box-border h-6 w-full min-w-0 rounded-[2px] border border-ns-input bg-white px-1 font-ns text-[11px] text-ns-text focus:border-ns-blue focus:outline-none"
+                  />
+                )}
+              </div>
+            ))}
+            {expandable && (
+              <div className="flex justify-center">
+                {activos.length > 0 && (
+                  <button type="button" title="Limpiar filtros" aria-label="Limpiar filtros" onClick={() => setFiltros({})} className="cursor-pointer text-[13px] font-bold text-ns-muted hover:text-ns-navy">×</button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {sortedRows.length === 0 && (
+          <div className="p-6 text-center text-ns-muted-2">{rows.length && activos.length ? 'Ningún registro coincide con los filtros' : emptyText}</div>
+        )}
 
         {sortedRows.map((row, i) => {
           const id = row[rowKey]

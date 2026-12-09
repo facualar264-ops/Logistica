@@ -5,9 +5,10 @@ import { CloseIcon } from './icons'
 const VARIANTS = {
   error: 'border-ns-danger-border bg-ns-danger-bg text-ns-danger',
   success: 'border-ns-success-border bg-ns-success-bg text-ns-success',
+  warning: 'border-ns-warning-border bg-ns-warning-bg text-ns-warning',
 }
 
-/** Aviso de error o de éxito, con "Reintentar" y/o cerrar opcionales. */
+/** Aviso de error, de éxito o de advertencia, con "Reintentar" y/o cerrar opcionales. */
 export default function Alert({ variant = 'error', children, onRetry, onClose }) {
   return (
     <div

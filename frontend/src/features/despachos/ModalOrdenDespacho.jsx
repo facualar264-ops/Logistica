@@ -13,6 +13,7 @@ import { formInicial, payloadOrden, resumenOrden, totalPallets } from './ordenDe
 import { formatNumber } from '../../utils/format'
 import { useDisponibleUbicaciones } from './useDisponibleUbicaciones'
 import { apiPost } from '../../api'
+import { textareaClass } from '../../components/ui/styles'
 
 /**
  * Creación de una orden de despacho desde una OV.
@@ -39,6 +40,7 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
       direccionTransporteInicial: orden.direccionTransporteInicial || direccionDe(orden.transporteInicial),
       direccionTransporteFinal: orden.direccionTransporteFinal || direccionDe(orden.transporteFinal),
       depositoIntermedio: orden.depositoIntermedio,
+      notaOV: orden.notaOV ?? '', // v3: la nota de la OV se puede editar acá y se guarda en la OV
     })
   })
   const [cantidades, setCantidades] = useState({})
@@ -84,7 +86,7 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
     setEnviando(etapa)
     setError(null)
     try {
-      const creada = await apiPost('postGenerarOrden', { ovId: orden.id, etapa, ...payloadOrden(form, disponibles.articulos, cantidades) })
+      const creada = await apiPost('postGenerarOrden', { ovId: orden.id, etapa, ...payloadOrden(form, disponibles.articulos, cantidades, { turno: true }) })
       onCreada?.(creada)
     } catch (e) {
       setError(e.message)
@@ -101,8 +103,10 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
       maxWidth={1440}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
-          <span className="text-xs text-ns-muted-2">
-            Pallets a despachar: <span className="font-semibold text-ns-text">{formatNumber(palletsADespachar)}</span>
+          {/* v3: pallets bien visibles. */}
+          <span className="inline-flex items-baseline gap-2 rounded-[3px] border-2 border-ns-navy bg-ns-info-bg px-3 py-1 text-ns-navy">
+            <span className="text-[13px] font-semibold uppercase">Pallets a despachar</span>
+            <span className="text-[22px] leading-none font-bold">{formatNumber(palletsADespachar)}</span>
           </span>
           <div className="flex gap-2.5">
             <Button size="md" disabled={Boolean(enviando)} onClick={onClose}>Cancelar</Button>
@@ -128,18 +132,27 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
         <ContactoCliente telefono={orden.telefono} email={orden.email} />
         <Button onClick={abrirUbicaciones}>Ver ubicaciones</Button>
       </div>
-      {/* Nota de la OV, solo lectura (no se envía: la nota del despacho es la de Información general). */}
-      {orden.notaOV && (
-        <div className="whitespace-pre-line rounded-[3px] border border-ns-border bg-ns-detail px-3 py-2 text-xs text-ns-text">
-          <span className="font-semibold text-ns-muted">Nota OV:</span> {orden.notaOV}
-        </div>
-      )}
+      {/* v3: nota de la OV editable y destacada; si se cambia, se guarda en la OV al crear la orden. */}
+      <div className="rounded-[3px] border-2 border-ns-warning-border bg-ns-warning-bg px-3 py-2">
+        <label htmlFor="nota-ov" className="mb-1 block text-xs font-bold text-ns-warning uppercase">
+          Nota de la OV <span className="font-semibold normal-case">(la carga Ventas en la OV · si la cambiás se actualiza en la OV)</span>
+        </label>
+        <textarea
+          id="nota-ov"
+          rows={3}
+          value={form.notaOV}
+          onChange={(e) => setCampo('notaOV', e.target.value)}
+          placeholder="La OV no tiene nota"
+          className={`${textareaClass()} w-full bg-white text-[14px] font-semibold`}
+        />
+      </div>
       <div className="flex flex-col gap-3.5">
         <InfoGeneralSection
           form={form}
           onFieldChange={setCampo}
           ubicaciones={disponibles.ubicaciones}
           responsable={usuario?.nombre}
+          turno
         />
         <DatosTransporteSection
           form={form}
@@ -147,6 +160,8 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
           transportistas={transportistas}
           direcciones={direcciones}
           direccionesTransporteEditables
+          direccionClienteEditable
+          mostrarSeguro
           valorDeclaradoSoloLectura
         />
         <Section title="Artículos" headingLevel={3} flush>
