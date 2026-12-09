@@ -66,6 +66,9 @@ export function payloadOrden(form, articulos, cantidades) {
     fleteXPosicion: form.fleteXPosicion,
     direccion: form.direccion,
     depositoIntermedio: form.depositoIntermedio,
+    // v3: direcciones de los transportes (las de la OV, editables); el back las guarda también en la OV.
+    direccionTransporteInicial: form.direccionTransporteInicial,
+    direccionTransporteFinal: form.direccionTransporteFinal,
     articulos: articulos
       .filter((a) => Number(cantidades[a.id]) > 0)
       .map((a) => ({ uniqueId: a.uniqueId, item: a.item, lineaOv: a.lineaOv, cantidad: Number(cantidades[a.id]) })),
@@ -78,7 +81,7 @@ export function hoyISO() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
-const CAMPOS = ['fecha', 'nota', 'ubicacion', 'transporteInicial', 'transporteFinal', 'valorDeclarado', 'fleteXPosicion', 'direccionId', 'direccion', 'depositoIntermedio']
+const CAMPOS = ['fecha', 'nota', 'ubicacion', 'transporteInicial', 'transporteFinal', 'valorDeclarado', 'fleteXPosicion', 'direccionId', 'direccion', 'depositoIntermedio', 'direccionTransporteInicial', 'direccionTransporteFinal']
 
 /**
  * Formulario vacío (fecha = hoy) pisado con los valores que vengan. Todo queda como texto (los ids de los selects
@@ -96,6 +99,8 @@ export function formInicial(valores = {}) {
     direccionId: '', // solo para el select de dirección al crear (no se envía: se guarda el texto)
     direccion: '',
     depositoIntermedio: '', // 'inicial' | 'final' | '': transportista usado como depósito intermedio
+    direccionTransporteInicial: '',
+    direccionTransporteFinal: '',
   }
   for (const campo of CAMPOS) {
     if (valores[campo] != null) form[campo] = String(valores[campo])

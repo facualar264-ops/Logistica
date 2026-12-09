@@ -26,6 +26,7 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
   // Transportes y dirección precargados desde la OV (editables). La dirección elegida en la OV se busca en la libreta
   // del cliente; si no está, el select queda vacío y el texto es la dirección de envío por defecto del cliente.
   const direcciones = orden.direcciones ?? []
+  const direccionDe = (id) => transportistas.find((t) => t.value === String(id ?? ''))?.descripcion ?? ''
   const [form, setForm] = useState(() => {
     const elegida = direcciones.find((d) => d.value === orden.direccionId)
     return formInicial({
@@ -34,10 +35,14 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
       transporteInicial: orden.transporteInicial,
       transporteFinal: orden.transporteFinal,
       valorDeclarado: orden.valorDeclarado,
+      // v3: direcciones y depósito intermedio cargados en la OV (si la OV no tiene dirección, la del transportista).
+      direccionTransporteInicial: orden.direccionTransporteInicial || direccionDe(orden.transporteInicial),
+      direccionTransporteFinal: orden.direccionTransporteFinal || direccionDe(orden.transporteFinal),
+      depositoIntermedio: orden.depositoIntermedio,
     })
   })
   const [cantidades, setCantidades] = useState({})
-  const [enviando, setEnviando] = useState(false)
+  const [enviando, setEnviando] = useState(null) // null | 'deposito' | 'tentativo'
   const [error, setError] = useState(null)
   const [ventanaUbicaciones, setVentanaUbicaciones] = useState(null)
 
@@ -73,16 +78,17 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
   // Pallets de lo que se va escribiendo (cada línea redondeada para arriba).
   const palletsADespachar = totalPallets(disponibles.articulos, (a) => cantidades[a.id])
 
-  const handleGenerar = async () => {
+  // etapa: 'deposito' = Generar orden (va directo a depósito); 'tentativo' = Asignar turno tentativo (panel Turno asignado).
+  const handleGenerar = async (etapa) => {
     if (!valido || enviando) return
-    setEnviando(true)
+    setEnviando(etapa)
     setError(null)
     try {
-      const creada = await apiPost('postGenerarOrden', { ovId: orden.id, ...payloadOrden(form, disponibles.articulos, cantidades) })
+      const creada = await apiPost('postGenerarOrden', { ovId: orden.id, etapa, ...payloadOrden(form, disponibles.articulos, cantidades) })
       onCreada?.(creada)
     } catch (e) {
       setError(e.message)
-      setEnviando(false)
+      setEnviando(null)
     }
   }
 
@@ -99,10 +105,14 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
             Pallets a despachar: <span className="font-semibold text-ns-text">{formatNumber(palletsADespachar)}</span>
           </span>
           <div className="flex gap-2.5">
-            <Button size="md" disabled={enviando} onClick={onClose}>Cancelar</Button>
-            <Button size="md" variant="primary" disabled={!valido || enviando} onClick={handleGenerar}>
-              {enviando && <Spinner size="sm" tone="inverse" label="Generando" />}
-              Generar
+            <Button size="md" disabled={Boolean(enviando)} onClick={onClose}>Cancelar</Button>
+            <Button size="md" disabled={!valido || Boolean(enviando)} onClick={() => handleGenerar('tentativo')}>
+              {enviando === 'tentativo' && <Spinner size="sm" label="Asignando" />}
+              Asignar turno tentativo
+            </Button>
+            <Button size="md" variant="primary" disabled={!valido || Boolean(enviando)} onClick={() => handleGenerar('deposito')}>
+              {enviando === 'deposito' && <Spinner size="sm" tone="inverse" label="Generando" />}
+              Generar orden
             </Button>
           </div>
         </div>
@@ -136,6 +146,7 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
           onFieldChange={setCampo}
           transportistas={transportistas}
           direcciones={direcciones}
+          direccionesTransporteEditables
           valorDeclaradoSoloLectura
         />
         <Section title="Artículos" headingLevel={3} flush>

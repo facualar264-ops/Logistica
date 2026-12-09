@@ -59,6 +59,7 @@ export function DatosTransporteSection({
   readOnly = false,
   valorDeclaradoSoloLectura = false,
   direcciones,
+  direccionesTransporteEditables = false,
   compact = false,
   defaultOpen = true,
 }) {
@@ -95,6 +96,14 @@ export function DatosTransporteSection({
   // Dirección del transportista elegido: la descripción de su opción (shipitem.description).
   const direccionTransportista = (id) => transportistas.find((t) => t.value === String(id ?? ''))?.descripcion
 
+  // v3: con direccionesTransporteEditables la dirección es la de la OV (custbody33/34) y se puede editar; al cambiar
+  // de transporte se reemplaza por la del transportista elegido. Se guarda en la OV al crear la orden.
+  const campoDireccion = { transporteInicial: 'direccionTransporteInicial', transporteFinal: 'direccionTransporteFinal' }
+  const elegirTransporte = (nombre) => (id) => {
+    onFieldChange(nombre, id)
+    if (direccionesTransporteEditables) onFieldChange(campoDireccion[nombre], direccionTransportista(id) ?? '')
+  }
+
   const transporte = (label, nombre, opcion) => (
     <div className="flex flex-col gap-2">
       <SelectField
@@ -103,9 +112,19 @@ export function DatosTransporteSection({
         placeholder="<Seleccionar>"
         options={transportistas}
         value={form[nombre]}
-        onChange={set(nombre)}
+        onChange={elegirTransporte(nombre)}
       />
-      {cajaDireccion(direccionTransportista(form[nombre]), `Dirección ${label.toLowerCase()}`)}
+      {direccionesTransporteEditables && !readOnly ? (
+        <textarea
+          rows={4}
+          aria-label={`Dirección ${label.toLowerCase()}`}
+          value={form[campoDireccion[nombre]] ?? ''}
+          onChange={(e) => onFieldChange(campoDireccion[nombre], e.target.value)}
+          className={`${textareaClass()} w-full resize-none`}
+        />
+      ) : (
+        cajaDireccion(direccionTransportista(form[nombre]), `Dirección ${label.toLowerCase()}`)
+      )}
       {radioDeposito(opcion)}
     </div>
   )

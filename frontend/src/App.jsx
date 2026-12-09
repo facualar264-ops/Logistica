@@ -6,6 +6,7 @@ import FiltrosOrdenesVenta from './features/despachos/FiltrosOrdenesVenta'
 import FiltrosDespachos from './features/despachos/FiltrosDespachos'
 import OrdenesVentaList from './features/despachos/OrdenesVentaList'
 import DespachosList from './features/despachos/DespachosList'
+import TurnosList from './features/despachos/TurnosList'
 import ModalOrdenDespacho from './features/despachos/ModalOrdenDespacho'
 import { opcionesEstadoRemito } from './features/despachos/estadosRemito'
 import { aplanarClientes, filtrarDespachos, filtrarOrdenes, ordenarOpciones } from './features/despachos/adaptadores'
@@ -13,9 +14,12 @@ import { apiGet } from './api'
 import { useRequest } from './hooks/useRequest'
 import { useDebouncedValue } from './hooks/useDebouncedValue'
 
+// v3 (Logística TEST): 4 paneles. Las órdenes de despacho se reparten por etapa (la calcula el Suitelet).
 const TABS = [
-  { id: 'ov', label: 'Órdenes de venta a despachar' },
-  { id: 'despachos', label: 'Despachos' },
+  { id: 'ov', label: 'Nuevas OV' },
+  { id: 'turno', label: 'Turno asignado - Pendiente de solicitud a depósito' },
+  { id: 'deposito', label: 'Petición realizada a depósito' },
+  { id: 'despachado', label: 'Despachados' },
 ]
 
 const FILTROS_OV_INICIALES = { producto: '', desde: '', hasta: '', cliente: '', ordenVenta: '', subsidiaria: '', estadoComercial: '' }
@@ -33,7 +37,7 @@ export default function App() {
 
   const opciones = useRequest((signal) => apiGet('getOpciones', {}, signal), [])
   const ordenesReq = useRequest((signal) => apiGet('getOrdenes', { producto }, signal), [producto])
-  const despachosReq = useRequest((signal) => apiGet('getDespachos', {}, signal), [], { enabled: tab === 'despachos' })
+  const despachosReq = useRequest((signal) => apiGet('getDespachos', {}, signal), [], { enabled: tab !== 'ov' })
 
   const usuario = ordenesReq.data?.usuario
   const { ordenes, opcionesClientes, opcionesSubsidiarias, opcionesOrdenes } = useMemo(() => aplanarClientes(ordenesReq.data?.clientes), [ordenesReq.data])
@@ -41,14 +45,27 @@ export default function App() {
 
   const despachos = useMemo(() => despachosReq.data?.despachos ?? [], [despachosReq.data])
   const opcionesDespachos = despachosReq.data?.opciones ?? {}
-  const despachosFiltrados = useMemo(() => filtrarDespachos(despachos, filtrosDespachos), [despachos, filtrosDespachos])
+  const despachosFiltrados = useMemo(
+    () => filtrarDespachos(despachos, filtrosDespachos).filter((d) => d.etapa === tab),
+    [despachos, filtrosDespachos, tab],
+  )
 
   const ubicaciones = opciones.data?.ubicaciones ?? []
 
   const ordenCreada = (creada) => {
     setModal(null)
-    setAviso(`Orden de despacho ${creada.tranid} creada.`)
+    setAviso([
+      creada.tentativo
+        ? `Turno tentativo asignado (orden ${creada.tranid}). Está en "Turno asignado".`
+        : `Orden de despacho ${creada.tranid} creada y enviada a depósito.`,
+      creada.avisoOV,
+    ].filter(Boolean).join(' '))
     ordenesReq.reload()
+    despachosReq.reload()
+  }
+
+  const turnoCambiado = (mensaje) => {
+    setAviso(mensaje)
     despachosReq.reload()
   }
 
@@ -60,7 +77,7 @@ export default function App() {
   return (
     <div className=" bg-white font-ns text-[13px] text-ns-text">
       <main className="box-border flex flex-col gap-4 px-4 pt-2 pb-6">
-        <h1 className="m-0 border-b border-ns-border-strong pb-2 text-[20px] font-bold text-ns-navy">Panel de logística</h1>
+        <h1 className="m-0 border-b border-ns-border-strong pb-2 text-[20px] font-bold text-ns-navy">Panel de logística <span className="text-[13px] font-semibold text-ns-warning">(TEST)</span></h1>
         {aviso && <Alert variant="success" onClose={() => setAviso(null)}>{aviso}</Alert>}
         {opciones.error && (
           <Alert variant="error" onRetry={opciones.reload}>
@@ -103,7 +120,17 @@ export default function App() {
           ) : (
             // Al recargar (ej. después de guardar un despacho) la lista queda montada: no se cierra el detalle abierto.
             <AsyncContent loading={despachosReq.loading && !despachosReq.data} error={despachosReq.error} onRetry={despachosReq.reload}>
-              <DespachosList despachos={despachosFiltrados} ubicaciones={ubicaciones} onGuardado={despachoGuardado} />
+              {tab === 'turno' ? (
+                <TurnosList despachos={despachosFiltrados} ubicaciones={ubicaciones} onCambio={turnoCambiado} />
+              ) : (
+                <DespachosList
+                  key={tab}
+                  despachos={despachosFiltrados}
+                  ubicaciones={ubicaciones}
+                  onGuardado={despachoGuardado}
+                  despachados={tab === 'despachado'}
+                />
+              )}
             </AsyncContent>
           )}
         </Tabs>
