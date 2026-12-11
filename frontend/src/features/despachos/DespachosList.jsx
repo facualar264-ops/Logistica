@@ -19,8 +19,8 @@ const largo = (campo) => (d) =>
 const fechaHora = (d) => (d.fechaTurno ? `${d.fechaTurno} ${d.horaTurno || '99:99'}` : null)
 
 /**
- * Paneles "Petición realizada a depósito" y "Despachados" (v3): mismas columnas; Despachados suma el remito.
- * En "Petición realizada a depósito" la fecha y la hora del turno se cambian con un lápiz que abre una ventana
+ * Paneles "Pasado a depósito" y "Despachados" (v3): mismas columnas; Despachados suma el remito.
+ * En "Pasado a depósito" la fecha y la hora del turno se cambian con un lápiz que abre una ventana
  * que pide el motivo (CambioTurnoModal).
  */
 function columnas(despachados, onCambiarTurno) {
@@ -67,7 +67,7 @@ function columnas(despachados, onCambiarTurno) {
     { key: 'horaTurno', label: 'Hora', width: '54px', sortable: true, sortValue: (d) => d.horaTurno || null, render: texto('horaTurno') },
     { key: 'modalidad', label: 'Modalidad', width: 'minmax(70px, 0.8fr)', sortable: true, render: texto('modalidad') },
     { key: 'telefono', label: 'Teléfono', width: '104px', render: (d) => (d.telefono ? <span className="text-xs">{d.telefono}</span> : vacio) },
-    { key: 'obsOV', label: 'Nota de la OV (Ventas)', width: 'minmax(100px, 1.2fr)', render: largo('obsOV') },
+    { key: 'obsOV', label: 'Observaciones comerciales (OV)', width: 'minmax(100px, 1.2fr)', render: largo('obsOV') },
     { key: 'obsLogistica', label: 'Nota de logística (orden de despacho)', width: 'minmax(100px, 1.2fr)', render: largo('obsLogistica') },
     ...(despachados
       ? [{
@@ -98,6 +98,7 @@ export default function DespachosList({ despachos, ubicaciones, onGuardado, desp
         rows={despachos}
         minWidth={despachados ? 1300 : 1200}
         filters
+        exportar={despachados ? 'Despachados' : 'Pasado a deposito'}
         defaultSort={{ key: 'fechaTurno', dir: 'asc' }}
         expandLabel="Ver detalle del despacho"
         renderExpanded={(d) => <DetalleDespacho despacho={d} ubicaciones={ubicaciones} onGuardado={onGuardado} />}

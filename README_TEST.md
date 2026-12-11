@@ -30,3 +30,11 @@ Build: `cd frontend && npm ci && npm run build`.
 - Petición realizada a depósito: lápiz en la fecha para cambiar fecha y hora; abre una ventana que pide el motivo
   (se puede cancelar) y el motivo queda en la nota de logística.
 - Pantallas de 13,6" (menos de 1536 px): letra 12 px y celdas más angostas; 15,3": como antes.
+
+## v5 (11/12/2026, pase a producción)
+- Menú ARGroup: esta herramienta es ahora "07. Logistica" (Herramientas), para Administrador y AR - Mánager de almacén.
+  La herramienta 07 original de Fabricio pasó a Administración como "Logistica Backup" (sin cambios de código).
+- "Nota de la OV (Ventas)" pasa a llamarse "Observaciones comerciales".
+- Pestañas: "Turno asignado" → "Coordinación de posición y modalidad"; "Petición realizada a depósito" → "Pasado a depósito".
+- Botón "Exportar CSV" en los 4 paneles: una fila por línea del panel, respetando filtros y orden;
+  separador `;`, coma decimal, UTF-8 con BOM (abre bien en Excel en español).

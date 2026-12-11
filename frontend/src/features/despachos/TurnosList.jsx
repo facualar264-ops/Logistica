@@ -98,7 +98,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
     },
     {
       key: 'obsOV',
-      label: 'Nota de la OV (Ventas)',
+      label: 'Observaciones comerciales (OV)',
       width: 'minmax(130px, 1.2fr)',
       render: (d) => (d.obsOV ? <span className="line-clamp-3 whitespace-pre-line text-xs leading-snug" title={d.obsOV}>{d.obsOV}</span> : vacio),
     },
@@ -126,6 +126,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
       sortable: true,
       sortValue: fechaHora,
       filterValue: (d) => formatDate(d.fechaTurno),
+      csv: (d) => formatDate(valores(d).fechaTurno),
       render: (d) => (
         <Input type="date" aria-label="Fecha tentativa" className="w-full" value={valores(d).fechaTurno} onChange={(e) => setValor(d, 'fechaTurno', e.target.value)} />
       ),
@@ -136,6 +137,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
       width: '88px',
       sortable: true,
       sortValue: (d) => d.horaTurno || null,
+      csv: (d) => valores(d).horaTurno,
       render: (d) => (
         <Input type="time" aria-label="Hora" className="w-full" invalid={!horaValida(valores(d).horaTurno)} value={valores(d).horaTurno} onChange={(e) => setValor(d, 'horaTurno', e.target.value)} />
       ),
@@ -145,6 +147,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
       label: 'Factor de seguro',
       width: '80px',
       filter: false,
+      csv: (d) => valores(d).factorSeguro,
       render: (d) => (
         <Input type="number" min="0" step="0.0001" aria-label="Factor de seguro" className="w-full" invalid={!factorValido(valores(d).factorSeguro)} value={valores(d).factorSeguro} onChange={(e) => setValor(d, 'factorSeguro', e.target.value)} />
       ),
@@ -156,6 +159,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
       align: 'right',
       sortable: true,
       filter: false,
+      csv: (d) => [d.valorDeclarado, costoSeguro(d)].map((n) => (n == null ? '' : String(n).replace('.', ','))).join(' / '),
       render: (d) => (
         <div className="flex flex-col text-xs leading-snug">
           <span>{formatMoneda(d.valorDeclarado) ?? '—'}</span>
@@ -174,7 +178,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
             {enviando[d.id] === 'guardar' && <Spinner size="sm" label="Guardando" />}
             Guardar
           </Button>
-          <Button variant="primary" disabled={Boolean(enviando[d.id])} onClick={() => guardar(d, true)} title="Pasa a Petición realizada a depósito">
+          <Button variant="primary" disabled={Boolean(enviando[d.id])} onClick={() => guardar(d, true)} title="Pasa a Pasado a depósito">
             {enviando[d.id] === 'enviar' && <Spinner size="sm" tone="inverse" label="Enviando" />}
             Enviar a depósito
           </Button>
@@ -191,6 +195,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
         rows={despachos}
         minWidth={1340}
         filters
+        exportar="Coordinacion de posicion y modalidad"
         defaultSort={{ key: 'fechaTurno', dir: 'asc' }}
         expandLabel="Ver detalle del turno"
         renderExpanded={(d) => (
@@ -205,7 +210,7 @@ export default function TurnosList({ despachos, ubicaciones, onCambio }) {
               />
             </Field>
             {d.obsOV && (
-              <p className="m-0 whitespace-pre-line text-xs"><span className="font-semibold text-ns-muted">Nota de la OV (Ventas):</span> {d.obsOV}</p>
+              <p className="m-0 whitespace-pre-line text-xs"><span className="font-semibold text-ns-muted">Observaciones comerciales (OV):</span> {d.obsOV}</p>
             )}
             <DetalleDespacho despacho={d} ubicaciones={ubicaciones} onGuardado={() => onCambio?.(`Despacho ${d.numero} guardado.`)} />
           </div>

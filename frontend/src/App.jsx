@@ -17,8 +17,8 @@ import { useDebouncedValue } from './hooks/useDebouncedValue'
 // v3 (Logística TEST): 4 paneles. Las órdenes de despacho se reparten por etapa (la calcula el Suitelet).
 const TABS = [
   { id: 'ov', label: 'Nuevas OV' },
-  { id: 'turno', label: 'Turno asignado - Pendiente de solicitud a depósito' },
-  { id: 'deposito', label: 'Petición realizada a depósito' },
+  { id: 'turno', label: 'Coordinación de posición y modalidad' },
+  { id: 'deposito', label: 'Pasado a depósito' },
   { id: 'despachado', label: 'Despachados' },
 ]
 
@@ -56,7 +56,7 @@ export default function App() {
     setModal(null)
     setAviso([
       creada.tentativo
-        ? `Turno tentativo asignado (orden ${creada.tranid}). Está en "Turno asignado".`
+        ? `Turno tentativo asignado (orden ${creada.tranid}). Está en "Coordinación de posición y modalidad".`
         : `Orden de despacho ${creada.tranid} creada y enviada a depósito.`,
       creada.avisoOV,
     ].filter(Boolean).join(' '))
@@ -78,7 +78,7 @@ export default function App() {
     <div className=" bg-white font-ns text-[12px] text-ns-text 2xl:text-[13px]">
       {/* v3: pantallas de 13,6" (menos de 1536 px de ancho) usan letra y márgenes más chicos; 15,3" las de siempre. */}
       <main className="box-border flex flex-col gap-3 px-2 pt-2 pb-6 2xl:gap-4 2xl:px-4">
-        <h1 className="m-0 border-b border-ns-border-strong pb-2 text-[20px] font-bold text-ns-navy">Panel de logística <span className="text-[13px] font-semibold text-ns-warning">(TEST)</span></h1>
+        <h1 className="m-0 border-b border-ns-border-strong pb-2 text-[20px] font-bold text-ns-navy">Panel de logística</h1>
         {aviso && <Alert variant="success" onClose={() => setAviso(null)}>{aviso}</Alert>}
         {opciones.error && (
           <Alert variant="error" onRetry={opciones.reload}>

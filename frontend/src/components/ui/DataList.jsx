@@ -17,6 +17,35 @@ function textoFiltro(c, row) {
   return v == null ? '' : String(v)
 }
 
+/**
+ * Exporta filas a CSV (separador ";" y BOM para que Excel en español lo abra con tildes).
+ * Valor de cada columna: csv(row) si existe; si no, filterValue(row) o row[key]. Sin csv y con filter: false, o sin
+ * etiqueta (botones), la columna no se exporta (salvo que tenga csv).
+ */
+function exportarCSV(columns, rows, nombre) {
+  const cols = columns.filter((c) => c.csv !== false && (c.csv || (c.label && c.filter !== false)))
+  const celda = (v) => {
+    const t = v == null ? '' : String(v)
+    return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
+  }
+  // Números con coma decimal (Excel en español).
+  const valor = (c, r) => {
+    const v = c.csv ? c.csv(r) : c.filterValue ? c.filterValue(r) : r[c.key]
+    return typeof v === 'number' ? String(v).replace('.', ',') : v
+  }
+  const lineas = [cols.map((c) => celda(c.csvLabel ?? c.label)).join(';'), ...rows.map((r) => cols.map((c) => celda(valor(c, r))).join(';'))]
+  const blob = new Blob(['\ufeff' + lineas.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  const hoy = new Date()
+  const fecha = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`
+  a.href = URL.createObjectURL(blob)
+  a.download = `${nombre} ${fecha}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
 /** Sin tildes ni mayúsculas, para comparar filtros. */
 const normalizar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
@@ -32,6 +61,8 @@ const normalizar = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
  * headerClassName: fondo y color de texto del encabezado (por defecto el gris de NetSuite)
  * filters:  fila de filtros debajo del encabezado (v3). Cada columna filtra por "contiene" sobre filterValue(row)
  *           o row[key]; filter: false la deja sin filtro (link, botones, campos editables).
+ * exportar: nombre del archivo; muestra "Exportar CSV" con las filas que se ven (filtradas y en el orden actual),
+ *           una línea por fila (ver exportarCSV).
  */
 export default function DataList({
   columns,
@@ -47,6 +78,7 @@ export default function DataList({
   defaultSort = null,
   headerClassName = 'bg-ns-header text-ns-muted',
   filters = false,
+  exportar = null,
 }) {
   const [expandedId, setExpandedId] = useState(defaultExpandedId)
   const [sort, setSort] = useState(defaultSort)
@@ -79,7 +111,7 @@ export default function DataList({
   const headPadding = dense ? 'px-2 py-[6px] 2xl:px-3 2xl:py-[7px]' : 'px-2 py-1.5 2xl:px-3 2xl:py-2'
   const cellPadding = dense ? 'px-2 py-[6px] 2xl:px-3 2xl:py-[7px]' : 'px-2 py-[7px] 2xl:px-3 2xl:py-[9px]'
 
-  return (
+  const tabla = (
     <div className={`overflow-x-auto ${bordered ? 'rounded-[3px] border border-ns-border bg-white' : ''}`}>
       <div style={{ minWidth }}>
         <div
@@ -165,6 +197,24 @@ export default function DataList({
           )
         })}
       </div>
+    </div>
+  )
+
+  if (!exportar) return tabla
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-end gap-3 px-1 text-xs text-ns-muted-2">
+        <span>{sortedRows.length} {sortedRows.length === 1 ? 'registro' : 'registros'}</span>
+        <button
+          type="button"
+          disabled={!sortedRows.length}
+          onClick={() => exportarCSV(columns, sortedRows, exportar)}
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[3px] border border-ns-border-strong bg-white px-2.5 text-xs font-semibold text-ns-navy hover:bg-ns-detail disabled:cursor-default disabled:opacity-50"
+        >
+          <span aria-hidden="true">⭳</span> Exportar CSV
+        </button>
+      </div>
+      {tabla}
     </div>
   )
 }

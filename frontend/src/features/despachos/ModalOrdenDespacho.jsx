@@ -135,14 +135,14 @@ export default function ModalOrdenDespacho({ orden, articulos = [], transportist
       {/* v3: nota de la OV editable y destacada; si se cambia, se guarda en la OV al crear la orden. */}
       <div className="rounded-[3px] border-2 border-ns-warning-border bg-ns-warning-bg px-3 py-2">
         <label htmlFor="nota-ov" className="mb-1 block text-xs font-bold text-ns-warning uppercase">
-          Nota de la OV <span className="font-semibold normal-case">(la carga Ventas en la OV · si la cambiás se actualiza en la OV)</span>
+          Observaciones comerciales <span className="font-semibold normal-case">(la carga Ventas en la OV · si la cambiás se actualiza en la OV)</span>
         </label>
         <textarea
           id="nota-ov"
           rows={3}
           value={form.notaOV}
           onChange={(e) => setCampo('notaOV', e.target.value)}
-          placeholder="La OV no tiene nota"
+          placeholder="La OV no tiene observaciones comerciales"
           className={`${textareaClass()} w-full bg-white text-[14px] font-semibold`}
         />
       </div>

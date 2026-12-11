@@ -12,7 +12,7 @@ import { apiPost } from '../../api'
 const horaValida = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h)
 
 /**
- * Panel "Petición realizada a depósito" (v3): cambio de fecha/hora de un turno ya enviado a depósito.
+ * Panel "Pasado a depósito" (v3): cambio de fecha/hora de un turno ya enviado a depósito.
  * Pide el motivo (obligatorio); se puede cancelar sin cambiar nada. El servidor agrega una línea con el cambio y el
  * motivo a la nota de logística de la orden de despacho.
  */

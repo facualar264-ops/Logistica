@@ -24,6 +24,7 @@ export default function OrdenesVentaList({ ordenes, estadosComerciales = [], onG
       label: 'Link',
       width: '56px',
       filter: false,
+      csv: (o) => new URL(urlTransaccion(o.id), window.location.origin).href,
       render: (o) => <TextLink href={urlTransaccion(o.id)} target="_blank" rel="noreferrer">Ver</TextLink>,
     },
     { key: 'numero', label: 'Número', width: '72px', sortable: true, sortValue: (o) => Number(o.numero) || 0 },
@@ -44,7 +45,7 @@ export default function OrdenesVentaList({ ordenes, estadosComerciales = [], onG
     { key: 'fecha', label: 'Próxima fecha de entrega', width: '92px', sortable: true, filterValue: (o) => formatDate(o.fecha), render: (o) => formatDate(o.fecha) || vacio },
     {
       key: 'notaOV',
-      label: 'Nota de la OV (Ventas)',
+      label: 'Observaciones comerciales (OV)',
       width: 'minmax(140px, 1.4fr)',
       render: (o) => (o.notaOV ? <span className="line-clamp-3 whitespace-pre-line text-xs leading-snug" title={o.notaOV}>{o.notaOV}</span> : vacio),
     },
@@ -65,6 +66,7 @@ export default function OrdenesVentaList({ ordenes, estadosComerciales = [], onG
       rows={ordenes}
       minWidth={1300}
       filters
+      exportar="Nuevas OV"
       renderExpanded={(o) => <DetalleOV orden={o} onGenerarOrden={onGenerarOrden} />}
       expandLabel="Ver detalle de la OV"
       emptyText="No hay órdenes de venta nuevas para despachar"
