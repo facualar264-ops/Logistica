@@ -63,7 +63,8 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
      * ut = unitstypeuom de la unidad de la línea).
      * custbody35 = 100: la OV se mueve con traslados internos y lo ya movido está en custcol_preparacion,
      * custcol_listo_despacho y custcol_completado (acumulados por línea, en unidad de venta: se pasan a base).
-     * Si no, se mueve con remitos (ejecuciones de pedido) y lo movido es quantityfulfilled.
+     * Si no, se mueve con remitos (ejecuciones de pedido) y lo movido es lo que ya está en remitos: quantitypicked
+     * (en preparación, listo o despachado; nunca menor que quantityfulfilled). Así una OV con remito completo sale del panel 1.
      * A esto (pasado a unidad de la línea) se le resta además custcolcomprometido_cust: lo que está en órdenes
      * de despacho sin remito. Todas esas columnas las mantiene 07_recalcularOVLib.
      */
@@ -71,7 +72,7 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
         CASE WHEN so.custbody35 = 100
              THEN si.quantity - (NVL(si.custcol_preparacion, 0) + NVL(si.custcol_listo_despacho, 0)
                                  + NVL(si.custcol_completado, 0)) * NVL(ut.conversionrate, 1)
-             ELSE si.quantity - NVL(si.quantityfulfilled, 0)
+             ELSE si.quantity - GREATEST(NVL(si.quantitypicked, 0), NVL(si.quantityfulfilled, 0))
         END`
 
     /** 'T' si la OV va con traslados internos (custbody35 = 100). */
@@ -134,6 +135,22 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
         WHERE ad.isinactive = 'F'
           AND od.custbodyremito_despacho IS NULL
           AND od.id <> ?
+          AND ad.custrecord_articulo_despacho IN (SELECT x.item FROM salesorderitem x WHERE x.salesorder = ?)
+        GROUP BY ad.custrecord_articulo_despacho, od.custbody_ubicacion_despacho`
+
+          const RESERVADO_DESPACHOS_LIBERADOS = `
+        SELECT
+            ad.custrecord_articulo_despacho                                    AS item,
+            od.custbody_ubicacion_despacho                                     AS location,
+            SUM(ad.custrecord_cantidad_despacho * NVL(ut2.conversionrate, 1))  AS reservado
+        FROM customrecord_articulos_despacho ad
+        INNER JOIN transaction od   ON od.id = ad.custrecord_link_orden
+        LEFT JOIN salesorderitem s2 ON s2.salesorder = od.custbody_ov_despacho
+                                   AND s2.custcol_uniqueid = ad.custrecord_uniqueid
+        LEFT JOIN unitstypeuom ut2  ON ut2.internalid = s2.units
+        WHERE ad.isinactive = 'F'
+          AND od.custbodyremito_despacho IS NULL
+          AND od.id <> ? AND od.custbody_ar_estado_logistica = 2
           AND ad.custrecord_articulo_despacho IN (SELECT x.item FROM salesorderitem x WHERE x.salesorder = ?)
         GROUP BY ad.custrecord_articulo_despacho, od.custbody_ubicacion_despacho`
 
@@ -279,20 +296,43 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
             INNER JOIN unitstypeuom ut ON si.units = ut.internalid
             INNER JOIN item i ON i.id = si.item
             LEFT JOIN (
-                -- Por ubicación: stock menos lo reservado (sin bajar de 0); después se suma por artículo.
-                SELECT
-                    ib.item,
-                    SUM(GREATEST(ib.disponible - NVL(res.reservado, 0), 0)) AS disponible
-                FROM (
-                    SELECT item, location, SUM(NVL(quantityavailable, 0)) AS disponible
-                    FROM InventoryBalance
-                    WHERE location IN (${UBICACIONES_DESPACHO})
-                      AND item IN (SELECT x.item FROM salesorderitem x WHERE x.salesorder = ?)
-                    GROUP BY item, location
-                ) ib
-                LEFT JOIN (${RESERVADO_DESPACHOS}) res
-                    ON res.item = ib.item AND res.location = ib.location
-                GROUP BY ib.item
+                -- Disponible real: existencia usable de la subsidiaria de la OV (depósitos con "Hacer disponible el
+                -- inventario" y estados disponibles) menos la demanda de las OTRAS OV en estado B/D/E con fecha de envío
+                -- prevista hasta hoy + 7 días (pendiente = cantidad − mayor entre despachado y trasladado). Unidad base.
+                SELECT it.item, NVL(ex.existencia, 0) - NVL(dm.demanda, 0) AS disponible
+                FROM (SELECT DISTINCT x1.item FROM salesorderitem x1 WHERE x1.salesorder = ?) it
+                LEFT JOIN (
+                    SELECT x.item, SUM(x.q) AS existencia
+                    FROM (
+                        SELECT ib.item AS item, ib.quantityonhand AS q, l.subsidiary AS subs
+                        FROM InventoryBalance ib
+                        JOIN location l         ON l.id = ib.location
+                        JOIN inventorystatus st ON st.id = ib.inventorystatus
+                        WHERE l.makeinventoryavailable = 'T' AND st.inventoryavailable = 'T'
+                          AND ib.item IN (SELECT x2.item FROM salesorderitem x2 WHERE x2.salesorder = ?)
+                    ) x
+                    WHERE x.subs IN (SELECT t2.subsidiary FROM transaction t2 WHERE t2.id = ?)
+                    GROUP BY x.item
+                ) ex ON ex.item = it.item
+                LEFT JOIN (
+                    SELECT y.item, SUM(y.pend) AS demanda
+                    FROM (
+                        SELECT tl.item AS item,
+                               GREATEST(ABS(tl.quantity) - GREATEST(NVL(tl.quantityshiprecv, 0),
+                                 (NVL(tl.custcol_preparacion, 0) + NVL(tl.custcol_listo_despacho, 0)
+                                  + NVL(tl.custcol_completado, 0)) * NVL(u.conversionrate, 1)), 0) AS pend
+                        FROM transactionline tl
+                        JOIN transaction t       ON t.id = tl.transaction
+                        LEFT JOIN unitstypeuom u ON u.internalid = tl.units
+                        WHERE t.type = 'SalesOrd' AND t.status IN ('B', 'D', 'E')
+                          AND t.subsidiary IN (SELECT t3.subsidiary FROM transaction t3 WHERE t3.id = ?)
+                          AND t.id <> ?
+                          AND tl.mainline = 'F' AND tl.isclosed = 'F'
+                          AND tl.item IN (SELECT x3.item FROM salesorderitem x3 WHERE x3.salesorder = ?)
+                          AND tl.expectedshipdate <= SYSDATE + 7
+                    ) y
+                    GROUP BY y.item
+                ) dm ON dm.item = it.item
             ) stock
                 ON stock.item = si.item
             WHERE si.salesorder = ?
@@ -390,7 +430,7 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
                 GROUP BY item, location
             ) stock
                 ON stock.item = si.item
-            LEFT JOIN (${RESERVADO_DESPACHOS}) res
+            LEFT JOIN (${RESERVADO_DESPACHOS_LIBERADOS}) res
                 ON res.item = stock.item AND res.location = stock.location
             WHERE si.salesorder = ?
               AND si.isclosed = 'F'
@@ -604,13 +644,14 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
     /**
      * Artículos con restante de una OV (?ovId=), una fila por línea (abiertas primero). En unidad de venta.
      * `restante` ya descuenta lo que está en órdenes de despacho sin remito (custcolcomprometido_cust de la línea).
-     * `disponible` es la suma de las ubicaciones de despacho (el de cada una lo da getDisponibleUbicaciones).
+     * `disponible` es el Disponible real de la subsidiaria (existencia usable − demanda de otras OV a 7 días); el de
+     * cada ubicación de despacho lo da getDisponibleUbicaciones.
      * `cliente`: dirección y transportes (id de ShipItem) del cliente de la OV, para precargar el modal "Generar orden".
      * `transportistas`: opciones de transporte inicial/final ([{ value, label, descripcion }]).
      */
     function getArticulosOrden({ ovId }) {
         const id = requerirId(ovId, 'ovId')
-        const lineas = ejecutar(sqlQuerys.sqlArticulosOV, [id, 0, id, id])
+        const lineas = ejecutar(sqlQuerys.sqlArticulosOV, [id, id, id, id, id, id, id])
         const [datosOV = {}] = ejecutar(sqlQuerys.sqlDatosOV, [id])
         const direcciones = datosOV.cliente_id ? ejecutar(sqlQuerys.sqlDirecciones, [datosOV.cliente_id]) : []
         // Dirección de envío de la OV: se compara su texto con la libreta del cliente (sin cargar la OV entera).
