@@ -38,8 +38,7 @@ export default function StockUbicacionesTable({ articulos, porUbicacion, ubicaci
       // En la elegida, la celda donde se escribió de más va con el rojo de la tabla (se distingue dentro del azul).
       className: (f) => {
         if (f.excedido[p.id]) return 'self-stretch bg-ns-danger-bg font-bold text-ns-danger'
-        if (f.esTotal && f.porProducto[p.id] <= 0) return 'self-stretch bg-ns-section font-bold text-ns-danger'
-        if (f.porProducto[p.id] < 0) return `self-stretch font-bold text-ns-danger ${f.elegida ? 'bg-ns-row-open' : 'bg-ns-danger-bg'}`
+        if (f.esTotal && f.porProducto[p.id] === 0) return 'self-stretch bg-ns-section font-bold text-ns-danger'
         return fondo(f)
       },
     })),
