@@ -193,7 +193,8 @@ export function conDisponibleEnUbicacion(articulos, porUbicacion, ubicacion) {
  * por artículo). filas: primero la de Pendiente OV (restante de las líneas de cada artículo), después una por
  * ubicación con el disponible de cada artículo y al final la de Total (por artículo).
  * alcanza = la ubicación tiene disponible para todo lo pendiente (antes de descontar lo escrito).
- * En la ubicación elegida descuenta lo que se escribió en las líneas de cada artículo (nunca negativo);
+ * En la ubicación elegida descuenta lo que se escribió en las líneas de cada artículo (puede quedar negativo:
+ * el saldo muestra cuánto falta);
  * excedido[item] = se escribió más de lo disponible ahí.
  */
 export function stockPorUbicacion(articulos, porUbicacion, ubicaciones, cantidades, ubicacion) {
@@ -219,7 +220,7 @@ export function stockPorUbicacion(articulos, porUbicacion, ubicaciones, cantidad
       if (disponible < falta) fila.alcanza = false
       if (elegida) {
         fila.excedido[id] = escrito > disponible
-        disponible = Math.max(0, disponible - escrito)
+        disponible = disponible - escrito
       }
       fila.porProducto[id] = disponible
       total.porProducto[id] = (total.porProducto[id] ?? 0) + disponible
