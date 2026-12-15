@@ -150,7 +150,7 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
         LEFT JOIN unitstypeuom ut2  ON ut2.internalid = s2.units
         WHERE ad.isinactive = 'F'
           AND od.custbodyremito_despacho IS NULL
-          AND od.id <> ? AND NVL(od.custbody_ar_estado_logistica, 2) IN (1, 2)
+          AND od.id <> ? AND od.custbody_ar_estado_logistica = 2
           AND ad.custrecord_articulo_despacho IN (SELECT x.item FROM salesorderitem x WHERE x.salesorder = ?)
         GROUP BY ad.custrecord_articulo_despacho, od.custbody_ubicacion_despacho`
 
@@ -409,15 +409,14 @@ define(['N/query', 'N/search', 'N/record', 'N/runtime', 'N/file', 'N/url', 'N/ui
 
         /**
          * Disponible de cada línea abierta de la OV ? en cada ubicación con stock, en unidad de venta.
-         * Al stock se le resta lo reservado por órdenes de despacho sin remito en turno tentativo o pasadas a depósito
-         * (RESERVADO_DESPACHOS_LIBERADOS, su ? es el despacho que se edita); puede quedar negativo.
+         * Al stock se le resta lo reservado (RESERVADO_DESPACHOS, su ? es el despacho que se edita); nunca baja de 0.
          */
         sqlDisponiblePorUbicacion: `
             SELECT
                 si.line                                                                     AS linea_ov,
                 si.item,
                 stock.location                                                              AS ubicacion_id,
-                (stock.disponible - NVL(res.reservado, 0)) / ut.conversionrate             AS disponible
+                GREATEST(stock.disponible - NVL(res.reservado, 0), 0) / ut.conversionrate  AS disponible
             FROM salesorderitem si
             INNER JOIN unitstypeuom ut ON si.units = ut.internalid
             INNER JOIN (
