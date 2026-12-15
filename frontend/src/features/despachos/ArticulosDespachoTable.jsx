@@ -99,7 +99,7 @@ export default function ArticulosDespachoTable({
       width: '160px',
       align: 'right',
       render: (a) => formatNumber(a.disponible),
-      className: (a) => (a.disponible === 0 ? 'font-semibold text-ns-error' : ''),
+      className: (a) => (a.disponible <= 0 ? 'font-semibold text-ns-error' : ''),
     },
   ].filter(Boolean)
 
