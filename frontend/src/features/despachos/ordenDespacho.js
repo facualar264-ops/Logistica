@@ -219,7 +219,7 @@ export function stockPorUbicacion(articulos, porUbicacion, ubicaciones, cantidad
       if (disponible < falta) fila.alcanza = false
       if (elegida) {
         fila.excedido[id] = escrito > disponible
-        disponible = Math.max(0, disponible - escrito)
+        disponible = disponible - escrito
       }
       fila.porProducto[id] = disponible
       total.porProducto[id] = (total.porProducto[id] ?? 0) + disponible
